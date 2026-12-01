@@ -1,0 +1,4 @@
+sin temperatura,con temperatura,RMSE sin,RMSE con,reducción RMSE %,R² sin,R² con,MAE sin,MAE con
+E4 solo calendario,E6 seleccionado,455.5808,303.1051,33.4684,0.6581,0.8486,303.3172,241.7386
+P1 rezagos + calendario,P2 + temperatura de ayer,238.2793,236.3707,0.8010,0.9065,0.9080,177.8019,176.2483
+P1 rezagos + calendario,P3 + temperatura del día (perfecta),238.2793,234.1898,1.7163,0.9065,0.9096,177.8019,184.0061

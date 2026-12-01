@@ -1,0 +1,13 @@
+# Credenciales
+.env
+
+# Entorno
+.venv/
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Datos crudos descargados
+data/raw/
