@@ -11,3 +11,6 @@ __pycache__/
 
 # Datos crudos descargados
 data/raw/
+
+# Instrucciones locales para Claude Code
+CLAUDE.md
