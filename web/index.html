@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Temperatura y demanda eléctrica en RS</title>
+  <meta name="description" content="Cuánto ayuda la temperatura a explicar la demanda eléctrica diaria en Rio Grande do Sul (Brasil): regresión lineal con datos del ONS y Open-Meteo.">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="cabecera">
+    <div class="contenedor">
+      <p class="antetitulo">Rio Grande do Sul · Brasil · 2016–2026</p>
+      <h1>¿Cuánto ayuda la temperatura a explicar la demanda eléctrica diaria?</h1>
+      <p class="entradilla">Regresión lineal sobre la carga diaria del ONS y la temperatura de Open-Meteo.
+        El modelo se eligió con datos hasta 2023 y se evaluó <strong>una sola vez</strong> en el test
+        (ene-2025 → oct-2026).</p>
+    </div>
+  </header>
+
+  <main class="contenedor">
+    <p id="estado" class="estado" role="status">Cargando datos…</p>
+
+    <!-- 1. Cifras clave -->
+    <section aria-labelledby="t-clave">
+      <h2 id="t-clave">Respuesta corta</h2>
+      <div class="kpis" id="kpis"></div>
+    </section>
+
+    <!-- 2. Modelos -->
+    <section aria-labelledby="t-modelos">
+      <h2 id="t-modelos">Comparación de modelos</h2>
+      <p class="explica">Los modelos <em>E</em> <strong>explican</strong> la carga con la temperatura observada del mismo día.
+        Los modelos <em>P</em> <strong>pronostican</strong> con la información del día anterior.</p>
+      <div class="filtros">
+        <div class="segmentado" role="radiogroup" aria-label="Conjunto" id="f-conjunto">
+          <button role="radio" data-v="test" aria-checked="true">Test 2025–26</button>
+          <button role="radio" data-v="val" aria-checked="false">Validación 2023</button>
+          <button role="radio" data-v="ajuste" aria-checked="false">Ajuste 2016–24</button>
+        </div>
+        <div class="segmentado" role="radiogroup" aria-label="Métrica" id="f-metrica">
+          <button role="radio" data-v="RMSE" aria-checked="true">RMSE</button>
+          <button role="radio" data-v="MAE" aria-checked="false">MAE</button>
+          <button role="radio" data-v="R2" aria-checked="false">R²</button>
+        </div>
+      </div>
+      <figure class="tarjeta">
+        <figcaption id="c-modelos" class="titulo-grafico"></figcaption>
+        <div class="lienzo alto"><canvas id="g-modelos" role="img" aria-label="Barras con la métrica de cada modelo"></canvas></div>
+      </figure>
+      <details class="tabla-detalle">
+        <summary>Ver la tabla de métricas</summary>
+        <div class="tabla-scroll"><table id="t-metricas"></table></div>
+      </details>
+    </section>
+
+    <!-- 3. Real vs predicho -->
+    <section aria-labelledby="t-serie">
+      <h2 id="t-serie">Carga real frente a la predicha</h2>
+      <div class="filtros">
+        <label class="campo">Modelo
+          <select id="f-modelo"></select>
+        </label>
+        <div class="segmentado" role="radiogroup" aria-label="Periodo" id="f-periodo">
+          <button role="radio" data-v="test" aria-checked="true">Test</button>
+          <button role="radio" data-v="2025" aria-checked="false">2025</button>
+          <button role="radio" data-v="2026" aria-checked="false">2026</button>
+          <button role="radio" data-v="verano" aria-checked="false">Verano 25–26</button>
+          <button role="radio" data-v="todo" aria-checked="false">Todo</button>
+        </div>
+      </div>
+      <figure class="tarjeta">
+        <figcaption class="titulo-grafico">Carga diaria de RS (MW medios)</figcaption>
+        <div class="mini-kpis" id="kpis-serie"></div>
+        <div class="lienzo"><canvas id="g-serie" role="img" aria-label="Serie diaria de carga real y predicha"></canvas></div>
+        <p class="nota">Las cifras se calculan sobre el periodo elegido. Sin predicción: la ventana de las
+          inundaciones (excluida del ajuste) y los primeros días de 2016 en los modelos con rezagos.</p>
+      </figure>
+    </section>
+
+    <!-- 4. Temperatura -->
+    <section aria-labelledby="t-temp">
+      <h2 id="t-temp">Temperatura frente a carga</h2>
+      <p class="explica">Entre las dos líneas discontinuas (12 y 20 °C) la temperatura apenas cambia la carga.
+        Por encima de 20 °C cada grado suma cientos de MW (aire acondicionado); por debajo de 12 °C, menos (calefacción).</p>
+      <div class="filtros">
+        <div class="segmentado" role="radiogroup" aria-label="Periodo" id="f-temp">
+          <button role="radio" data-v="2016-2019" aria-checked="false">2016–19</button>
+          <button role="radio" data-v="2020-2023" aria-checked="false">2020–23</button>
+          <button role="radio" data-v="2025-2026" aria-checked="true">2025–26</button>
+          <button role="radio" data-v="todo" aria-checked="false">Todo</button>
+        </div>
+      </div>
+      <figure class="tarjeta">
+        <figcaption class="titulo-grafico">Carga diaria (MW medios) según la temperatura media ponderada (°C)</figcaption>
+        <div class="lienzo alto"><canvas id="g-temp" role="img" aria-label="Dispersión de temperatura frente a carga por tipo de día"></canvas></div>
+      </figure>
+    </section>
+
+    <!-- 5. Inundaciones -->
+    <section aria-labelledby="t-inund">
+      <h2 id="t-inund">Inundaciones de mayo de 2024</h2>
+      <p class="explica">La carga esperada sale de un modelo ajustado en 2016–2023, es decir, lo que se habría consumido sin inundación.
+        La franja naranja marca los días afectados.</p>
+      <div class="kpis" id="kpis-inund"></div>
+      <figure class="tarjeta">
+        <figcaption class="titulo-grafico">Carga diaria en 2024 (MW medios)</figcaption>
+        <div class="lienzo"><canvas id="g-inund" role="img" aria-label="Carga real y esperada en 2024"></canvas></div>
+      </figure>
+      <figure class="tarjeta">
+        <figcaption class="titulo-grafico">Diferencia real − esperada (%) · franja gris = variación normal de la media de 7 días</figcaption>
+        <div class="lienzo bajo"><canvas id="g-inund-pct" role="img" aria-label="Diferencia porcentual entre la carga real y la esperada en 2024"></canvas></div>
+      </figure>
+    </section>
+
+    <!-- 6. Residuos -->
+    <section aria-labelledby="t-res">
+      <h2 id="t-res">¿Dónde se equivoca el modelo?</h2>
+      <div class="filtros">
+        <div class="segmentado" role="radiogroup" aria-label="Modelo" id="f-res">
+          <button role="radio" data-v="E6 seleccionado" aria-checked="true">E6 explicar</button>
+          <button role="radio" data-v="P1 rezagos + calendario" aria-checked="false">P1 pronosticar</button>
+        </div>
+      </div>
+      <div class="rejilla-2">
+        <figure class="tarjeta">
+          <figcaption class="titulo-grafico">RMSE por estación (MW)</figcaption>
+          <div class="lienzo bajo"><canvas id="g-estacion" role="img" aria-label="RMSE por estación en ajuste y test"></canvas></div>
+        </figure>
+        <figure class="tarjeta">
+          <figcaption class="titulo-grafico">Sesgo medio por estación (%) · positivo = el modelo se queda corto</figcaption>
+          <div class="lienzo bajo"><canvas id="g-sesgo" role="img" aria-label="Sesgo medio por estación en ajuste y test"></canvas></div>
+        </figure>
+      </div>
+      <p class="explica">En el test, el modelo E6 subestima la carga un 3,9 % de media. Cerca de la mitad es la MMGD
+        (generación solar distribuida) estimada que el ONS suma a la carga y que crece más deprisa de lo previsto; la otra mitad
+        es demanda que volvió a crecer en 2024–2025.</p>
+      <details class="tabla-detalle" open>
+        <summary>Los 15 peores días del test (E6)</summary>
+        <div class="tabla-scroll"><table id="t-peores"></table></div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor">
+      <p><strong>Datos:</strong> <a href="https://apicarga.ons.org.br/prd/cargaverificada">ONS – carga verificada</a> (área RS) ·
+        <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Archive</a> (4 ciudades ponderadas por población, IBGE 2022) ·
+        feriados con la librería <code>holidays</code>.</p>
+      <p><strong>Variable objetivo:</strong> media diaria de la carga global consistida, que incluye la MMGD estimada desde feb-2019.</p>
+      <p>Código, notebooks y método completo: <a href="https://github.com/tcpalbertvaldivia1993-lang/demanda-electrica-sul">repositorio en GitHub</a>.</p>
+      <p id="pie-generado"></p>
+    </div>
+  </footer>
+</body>
+</html>
