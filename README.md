@@ -3,6 +3,8 @@
 Proyecto de portafolio con regresión lineal, Python, SQL (Neon/PostgreSQL) y datos abiertos del
 ONS (operador del sistema eléctrico brasileño) y de Open-Meteo.
 
+**Dashboard interactivo:** https://demanda-electrica-sul.vercel.app
+
 ## Respuesta corta
 
 En el **test** (ene-2025 → oct-2026, 669 días, nunca usados para elegir nada):
@@ -141,7 +143,8 @@ demanda-electrica-sul/
 │   ├── 04_modelos.ipynb        # selección, congelado y test
 │   └── 05_residuos.ipynb       # diagnóstico
 ├── figures/                    # gráficos generados por los notebooks
-└── resultados/                 # selección congelada y métricas
+├── resultados/                 # selección congelada y métricas
+└── web/                        # dashboard estático (HTML + JS) publicado en Vercel
 ```
 
 ## Cómo reproducirlo
@@ -161,3 +164,14 @@ done
 La primera ejecución de `01_ingesta` descarga 130 meses del ONS (unos 4 minutos) y los guarda en `data/raw/`
 (fuera de Git). Probado con Python 3.14. El ONS revisa sus series de vez en cuando: una descarga posterior
 puede cambiar ligeramente las cifras.
+
+### Dashboard web
+
+La web no se conecta a Neon: lee archivos JSON con los resultados ya calculados, así que no necesita credenciales.
+
+```bash
+.venv/bin/python -m src.exportar_web   # Neon + resultados/ → web/data/*.json
+cd web && python3 -m http.server 8000  # verla en local: http://localhost:8000
+```
+
+Vercel publica la carpeta `web/` (Root Directory `web`, preset *Other*, sin build) en cada push a `main`.
