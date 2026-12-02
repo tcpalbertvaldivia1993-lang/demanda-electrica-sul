@@ -3,7 +3,7 @@
 A portfolio project with linear regression, Python, SQL (Neon/PostgreSQL) and open data from the
 ONS (Brazil's national electricity system operator) and Open-Meteo.
 
-**Interactive dashboard:** https://demanda-electrica-sul.vercel.app
+**Interactive dashboard:** https://rs-electricity-demand.vercel.app
 
 ## Short answer
 
