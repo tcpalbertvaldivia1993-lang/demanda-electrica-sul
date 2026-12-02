@@ -1,157 +1,157 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Temperatura y demanda eléctrica en RS</title>
-  <meta name="description" content="Cuánto ayuda la temperatura a explicar la demanda eléctrica diaria en Rio Grande do Sul (Brasil): regresión lineal con datos del ONS y Open-Meteo.">
+  <title>Temperature and Electricity Demand in RS</title>
+  <meta name="description" content="How much temperature helps explain daily electricity demand in Rio Grande do Sul (Brazil): linear regression with ONS and Open-Meteo data.">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="cabecera">
-    <div class="contenedor">
-      <p class="antetitulo">Rio Grande do Sul · Brasil · 2016–2026</p>
-      <h1>¿Cuánto ayuda la temperatura a explicar la demanda eléctrica diaria?</h1>
-      <p class="entradilla">Regresión lineal sobre la carga diaria del ONS y la temperatura de Open-Meteo.
-        El modelo se eligió con datos hasta 2023 y se evaluó <strong>una sola vez</strong> en el test
-        (ene-2025 → oct-2026).</p>
+  <header class="masthead">
+    <div class="container">
+      <p class="eyebrow">Rio Grande do Sul · Brazil · 2016–2026</p>
+      <h1>How much does temperature help explain daily electricity demand?</h1>
+      <p class="lede">Linear regression on the ONS daily load and Open-Meteo temperature.
+        The model was chosen with data up to 2023 and evaluated <strong>only once</strong> on the test set
+        (Jan 2025 → Oct 2026).</p>
     </div>
   </header>
 
-  <main class="contenedor">
-    <p id="estado" class="estado" role="status">Cargando datos…</p>
+  <main class="container">
+    <p id="status" class="status" role="status">Loading data…</p>
 
-    <!-- 1. Cifras clave -->
-    <section aria-labelledby="t-clave">
-      <h2 id="t-clave">Respuesta corta</h2>
+    <!-- 1. Key figures -->
+    <section aria-labelledby="h-key">
+      <h2 id="h-key">Short answer</h2>
       <div class="kpis" id="kpis"></div>
     </section>
 
-    <!-- 2. Modelos -->
-    <section aria-labelledby="t-modelos">
-      <h2 id="t-modelos">Comparación de modelos</h2>
-      <p class="explica">Los modelos <em>E</em> <strong>explican</strong> la carga con la temperatura observada del mismo día.
-        Los modelos <em>P</em> <strong>pronostican</strong> con la información del día anterior.</p>
-      <div class="filtros">
-        <div class="segmentado" role="radiogroup" aria-label="Conjunto" id="f-conjunto">
+    <!-- 2. Models -->
+    <section aria-labelledby="h-models">
+      <h2 id="h-models">Model comparison</h2>
+      <p class="explain"><em>E</em> models <strong>explain</strong> load with the observed same-day temperature.
+        <em>P</em> models <strong>forecast</strong> with the information available the day before.</p>
+      <div class="filters">
+        <div class="segmented" role="radiogroup" aria-label="Split" id="f-split">
           <button role="radio" data-v="test" aria-checked="true">Test 2025–26</button>
-          <button role="radio" data-v="val" aria-checked="false">Validación 2023</button>
-          <button role="radio" data-v="ajuste" aria-checked="false">Ajuste 2016–24</button>
+          <button role="radio" data-v="val" aria-checked="false">Validation 2023</button>
+          <button role="radio" data-v="fit" aria-checked="false">Fit 2016–24</button>
         </div>
-        <div class="segmentado" role="radiogroup" aria-label="Métrica" id="f-metrica">
+        <div class="segmented" role="radiogroup" aria-label="Metric" id="f-metric">
           <button role="radio" data-v="RMSE" aria-checked="true">RMSE</button>
           <button role="radio" data-v="MAE" aria-checked="false">MAE</button>
           <button role="radio" data-v="R2" aria-checked="false">R²</button>
         </div>
       </div>
-      <figure class="tarjeta">
-        <figcaption id="c-modelos" class="titulo-grafico"></figcaption>
-        <div class="lienzo alto"><canvas id="g-modelos" role="img" aria-label="Barras con la métrica de cada modelo"></canvas></div>
+      <figure class="card">
+        <figcaption id="c-models" class="chart-title"></figcaption>
+        <div class="canvas tall"><canvas id="g-models" role="img" aria-label="Bars with each model's metric"></canvas></div>
       </figure>
-      <details class="tabla-detalle">
-        <summary>Ver la tabla de métricas</summary>
-        <div class="tabla-scroll"><table id="t-metricas"></table></div>
+      <details class="table-details">
+        <summary>Show the metrics table</summary>
+        <div class="table-scroll"><table id="t-metrics"></table></div>
       </details>
     </section>
 
-    <!-- 3. Real vs predicho -->
-    <section aria-labelledby="t-serie">
-      <h2 id="t-serie">Carga real frente a la predicha</h2>
-      <div class="filtros">
-        <label class="campo">Modelo
-          <select id="f-modelo"></select>
+    <!-- 3. Actual vs predicted -->
+    <section aria-labelledby="h-series">
+      <h2 id="h-series">Actual vs predicted load</h2>
+      <div class="filters">
+        <label class="field">Model
+          <select id="f-model"></select>
         </label>
-        <div class="segmentado" role="radiogroup" aria-label="Periodo" id="f-periodo">
+        <div class="segmented" role="radiogroup" aria-label="Period" id="f-period">
           <button role="radio" data-v="test" aria-checked="true">Test</button>
           <button role="radio" data-v="2025" aria-checked="false">2025</button>
           <button role="radio" data-v="2026" aria-checked="false">2026</button>
-          <button role="radio" data-v="verano" aria-checked="false">Verano 25–26</button>
-          <button role="radio" data-v="todo" aria-checked="false">Todo</button>
+          <button role="radio" data-v="summer" aria-checked="false">Summer 25–26</button>
+          <button role="radio" data-v="all" aria-checked="false">All</button>
         </div>
       </div>
-      <figure class="tarjeta">
-        <figcaption class="titulo-grafico">Carga diaria de RS (MW medios)</figcaption>
-        <div class="mini-kpis" id="kpis-serie"></div>
-        <div class="lienzo"><canvas id="g-serie" role="img" aria-label="Serie diaria de carga real y predicha"></canvas></div>
-        <p class="nota">Las cifras se calculan sobre el periodo elegido. Sin predicción: la ventana de las
-          inundaciones (excluida del ajuste) y los primeros días de 2016 en los modelos con rezagos.</p>
+      <figure class="card">
+        <figcaption class="chart-title">RS daily load (average MW)</figcaption>
+        <div class="mini-kpis" id="kpis-series"></div>
+        <div class="canvas"><canvas id="g-series" role="img" aria-label="Daily series of actual and predicted load"></canvas></div>
+        <p class="note">Figures are computed over the chosen period. No prediction: the flood window
+          (excluded from the fit) and the first days of 2016 for models with lags.</p>
       </figure>
     </section>
 
-    <!-- 4. Temperatura -->
-    <section aria-labelledby="t-temp">
-      <h2 id="t-temp">Temperatura frente a carga</h2>
-      <p class="explica">Entre las dos líneas discontinuas (12 y 20 °C) la temperatura apenas cambia la carga.
-        Por encima de 20 °C cada grado suma cientos de MW (aire acondicionado); por debajo de 12 °C, menos (calefacción).</p>
-      <div class="filtros">
-        <div class="segmentado" role="radiogroup" aria-label="Periodo" id="f-temp">
+    <!-- 4. Temperature -->
+    <section aria-labelledby="h-temp">
+      <h2 id="h-temp">Temperature vs load</h2>
+      <p class="explain">Between the two dashed lines (12 and 20 °C) temperature barely changes load.
+        Above 20 °C each degree adds hundreds of MW (air conditioning); below 12 °C, less (heating).</p>
+      <div class="filters">
+        <div class="segmented" role="radiogroup" aria-label="Period" id="f-temp">
           <button role="radio" data-v="2016-2019" aria-checked="false">2016–19</button>
           <button role="radio" data-v="2020-2023" aria-checked="false">2020–23</button>
           <button role="radio" data-v="2025-2026" aria-checked="true">2025–26</button>
-          <button role="radio" data-v="todo" aria-checked="false">Todo</button>
+          <button role="radio" data-v="all" aria-checked="false">All</button>
         </div>
       </div>
-      <figure class="tarjeta">
-        <figcaption class="titulo-grafico">Carga diaria (MW medios) según la temperatura media ponderada (°C)</figcaption>
-        <div class="lienzo alto"><canvas id="g-temp" role="img" aria-label="Dispersión de temperatura frente a carga por tipo de día"></canvas></div>
+      <figure class="card">
+        <figcaption class="chart-title">Daily load (average MW) by weighted mean temperature (°C)</figcaption>
+        <div class="canvas tall"><canvas id="g-temp" role="img" aria-label="Scatter of temperature vs load by day type"></canvas></div>
       </figure>
     </section>
 
-    <!-- 5. Inundaciones -->
-    <section aria-labelledby="t-inund">
-      <h2 id="t-inund">Inundaciones de mayo de 2024</h2>
-      <p class="explica">La carga esperada sale de un modelo ajustado en 2016–2023, es decir, lo que se habría consumido sin inundación.
-        La franja naranja marca los días afectados.</p>
-      <div class="kpis" id="kpis-inund"></div>
-      <figure class="tarjeta">
-        <figcaption class="titulo-grafico">Carga diaria en 2024 (MW medios)</figcaption>
-        <div class="lienzo"><canvas id="g-inund" role="img" aria-label="Carga real y esperada en 2024"></canvas></div>
+    <!-- 5. Floods -->
+    <section aria-labelledby="h-floods">
+      <h2 id="h-floods">The May 2024 floods</h2>
+      <p class="explain">Expected load comes from a model fitted on 2016–2023: what would have been consumed without the floods.
+        The orange band marks the affected days.</p>
+      <div class="kpis" id="kpis-floods"></div>
+      <figure class="card">
+        <figcaption class="chart-title">Daily load in 2024 (average MW)</figcaption>
+        <div class="canvas"><canvas id="g-floods" role="img" aria-label="Actual and expected load in 2024"></canvas></div>
       </figure>
-      <figure class="tarjeta">
-        <figcaption class="titulo-grafico">Diferencia real − esperada (%) · franja gris = variación normal de la media de 7 días</figcaption>
-        <div class="lienzo bajo"><canvas id="g-inund-pct" role="img" aria-label="Diferencia porcentual entre la carga real y la esperada en 2024"></canvas></div>
+      <figure class="card">
+        <figcaption class="chart-title">Actual − expected difference (%) · grey band = normal variation of the 7-day mean</figcaption>
+        <div class="canvas short"><canvas id="g-floods-pct" role="img" aria-label="Percentage difference between actual and expected load in 2024"></canvas></div>
       </figure>
     </section>
 
-    <!-- 6. Residuos -->
-    <section aria-labelledby="t-res">
-      <h2 id="t-res">¿Dónde se equivoca el modelo?</h2>
-      <div class="filtros">
-        <div class="segmentado" role="radiogroup" aria-label="Modelo" id="f-res">
-          <button role="radio" data-v="E6 seleccionado" aria-checked="true">E6 explicar</button>
-          <button role="radio" data-v="P1 rezagos + calendario" aria-checked="false">P1 pronosticar</button>
+    <!-- 6. Residuals -->
+    <section aria-labelledby="h-res">
+      <h2 id="h-res">Where does the model go wrong?</h2>
+      <div class="filters">
+        <div class="segmented" role="radiogroup" aria-label="Model" id="f-res">
+          <button role="radio" data-v="E6 selected" aria-checked="true">E6 explain</button>
+          <button role="radio" data-v="P1 lags + calendar" aria-checked="false">P1 forecast</button>
         </div>
       </div>
-      <div class="rejilla-2">
-        <figure class="tarjeta">
-          <figcaption class="titulo-grafico">RMSE por estación (MW)</figcaption>
-          <div class="lienzo bajo"><canvas id="g-estacion" role="img" aria-label="RMSE por estación en ajuste y test"></canvas></div>
+      <div class="grid-2">
+        <figure class="card">
+          <figcaption class="chart-title">RMSE by season (MW)</figcaption>
+          <div class="canvas short"><canvas id="g-season" role="img" aria-label="RMSE by season in fit and test"></canvas></div>
         </figure>
-        <figure class="tarjeta">
-          <figcaption class="titulo-grafico">Sesgo medio por estación (%) · positivo = el modelo se queda corto</figcaption>
-          <div class="lienzo bajo"><canvas id="g-sesgo" role="img" aria-label="Sesgo medio por estación en ajuste y test"></canvas></div>
+        <figure class="card">
+          <figcaption class="chart-title">Mean bias by season (%) · positive = the model falls short</figcaption>
+          <div class="canvas short"><canvas id="g-bias" role="img" aria-label="Mean bias by season in fit and test"></canvas></div>
         </figure>
       </div>
-      <p class="explica">En el test, el modelo E6 subestima la carga un 3,9 % de media. Cerca de la mitad es la MMGD
-        (generación solar distribuida) estimada que el ONS suma a la carga y que crece más deprisa de lo previsto; la otra mitad
-        es demanda que volvió a crecer en 2024–2025.</p>
-      <details class="tabla-detalle" open>
-        <summary>Los 15 peores días del test (E6)</summary>
-        <div class="tabla-scroll"><table id="t-peores"></table></div>
+      <p class="explain">On the test set, model E6 underestimates load by 3.9 % on average. About half of that is the estimated
+        MMGD (distributed solar generation) that the ONS adds to the load, growing faster than expected; the other half
+        is demand that started growing again in 2024–2025.</p>
+      <details class="table-details" open>
+        <summary>The 15 worst test days (E6)</summary>
+        <div class="table-scroll"><table id="t-worst"></table></div>
       </details>
     </section>
   </main>
 
-  <footer class="pie">
-    <div class="contenedor">
-      <p><strong>Datos:</strong> <a href="https://apicarga.ons.org.br/prd/cargaverificada">ONS – carga verificada</a> (área RS) ·
-        <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Archive</a> (4 ciudades ponderadas por población, IBGE 2022) ·
-        feriados con la librería <code>holidays</code>.</p>
-      <p><strong>Variable objetivo:</strong> media diaria de la carga global consistida, que incluye la MMGD estimada desde feb-2019.</p>
-      <p>Código, notebooks y método completo: <a href="https://github.com/tcpalbertvaldivia1993-lang/demanda-electrica-sul">repositorio en GitHub</a>.</p>
-      <p id="pie-generado"></p>
+  <footer class="footer">
+    <div class="container">
+      <p><strong>Data:</strong> <a href="https://apicarga.ons.org.br/prd/cargaverificada">ONS – verified load</a> (RS area) ·
+        <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Archive</a> (4 cities weighted by population, IBGE 2022) ·
+        holidays from the <code>holidays</code> library.</p>
+      <p><strong>Target variable:</strong> daily mean of the ONS corrected global load, which includes estimated MMGD since Feb 2019.</p>
+      <p>Code, notebooks and full method: <a href="https://github.com/tcpalbertvaldivia1993-lang/demanda-electrica-sul">GitHub repository</a>.</p>
+      <p id="footer-generated"></p>
     </div>
   </footer>
 </body>

@@ -1,4 +1,4 @@
-fecha,carga_mwmed,esperada_aj,efecto_%,efecto_7d_%,en_ventana
+date,load_mw,expected_adj,effect_%,effect_7d_%,in_window
 2024-01-01,3364.167,4059.832,-17.135,-12.899,False
 2024-01-02,4320.136,5069.862,-14.788,-11.607,False
 2024-01-03,4375.611,4911.93,-10.919,-10.143,False

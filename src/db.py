@@ -1,7 +1,7 @@
-"""Conexión a Neon (PostgreSQL).
+"""Connection to Neon (PostgreSQL).
 
-La URL se lee de DATABASE_URL en .env y nunca se imprime,
-ni siquiera en los mensajes de error.
+The URL is read from DATABASE_URL in .env and is never printed,
+not even in error messages.
 """
 import os
 from pathlib import Path
@@ -18,55 +18,55 @@ def get_engine() -> Engine:
     url = os.getenv("DATABASE_URL")
     if not url:
         raise RuntimeError(
-            "Falta DATABASE_URL. Copia .env.example a .env y complétalo."
+            "DATABASE_URL is missing. Copy .env.example to .env and fill it in."
         )
-    # SQLAlchemy usa psycopg2 por defecto; forzamos psycopg (v3).
+    # SQLAlchemy uses psycopg2 by default; force psycopg (v3).
     if url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://"):]
-    # hide_parameters evita que valores de consultas aparezcan en errores.
+    # hide_parameters keeps query values out of error messages.
     return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 def run_sql_file(engine: Engine, path: str | Path) -> None:
-    """Ejecuta un archivo .sql completo dentro de una transacción."""
+    """Run a whole .sql file inside one transaction."""
     sql = Path(path).read_text(encoding="utf-8")
     with engine.begin() as conn:
         conn.exec_driver_sql(sql)
 
 
-def upsert_df(engine: Engine, df, tabla: str, pk: list[str], chunksize: int = 2000) -> int:
-    """Inserta un DataFrame; si la clave ya existe, actualiza la fila.
+def upsert_df(engine: Engine, df, table: str, pk: list[str], chunksize: int = 2000) -> int:
+    """Insert a DataFrame; if the key already exists, update the row.
 
-    Pasos: copia a una tabla de staging -> INSERT ... ON CONFLICT DO UPDATE
-    -> borra la staging. Ejecutarlo dos veces deja el mismo resultado
-    (idempotente) y recoge las revisiones del ONS.
+    Steps: copy into a staging table -> INSERT ... ON CONFLICT DO UPDATE
+    -> drop the staging table. Running it twice gives the same result
+    (idempotent) and picks up ONS revisions.
     """
-    stg = f"stg_{tabla}"
+    stg = f"stg_{table}"
     cols = list(df.columns)
-    lista = ", ".join(cols)
-    resto = [c for c in cols if c not in pk]
-    accion = ("DO UPDATE SET " + ", ".join(f"{c} = EXCLUDED.{c}" for c in resto)) if resto else "DO NOTHING"
+    col_list = ", ".join(cols)
+    rest = [c for c in cols if c not in pk]
+    action = ("DO UPDATE SET " + ", ".join(f"{c} = EXCLUDED.{c}" for c in rest)) if rest else "DO NOTHING"
     with engine.begin() as conn:
         df.to_sql(stg, conn, if_exists="replace", index=False, method="multi", chunksize=chunksize)
         res = conn.exec_driver_sql(
-            f"INSERT INTO {tabla} ({lista}) SELECT {lista} FROM {stg} "
-            f"ON CONFLICT ({', '.join(pk)}) {accion}"
+            f"INSERT INTO {table} ({col_list}) SELECT {col_list} FROM {stg} "
+            f"ON CONFLICT ({', '.join(pk)}) {action}"
         )
         conn.exec_driver_sql(f"DROP TABLE {stg}")
     return res.rowcount
 
 
 def check_connection() -> str:
-    """Devuelve 'OK' si Neon responde, sin mostrar la URL."""
+    """Return 'OK' if Neon answers, without showing the URL."""
     try:
         with get_engine().connect() as conn:
             conn.execute(text("SELECT 1"))
         return "OK"
     except RuntimeError:
         raise
-    except Exception as exc:  # no propagamos el mensaje: podría incluir el host
-        return f"ERROR de conexión ({type(exc).__name__})"
+    except Exception as exc:  # do not propagate the message: it could include the host
+        return f"Connection ERROR ({type(exc).__name__})"
 
 
 if __name__ == "__main__":
-    print("Conexión a Neon:", check_connection())
+    print("Neon connection:", check_connection())

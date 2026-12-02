@@ -1,10 +1,13 @@
-"""Descarga de la API de carga verificada del ONS.
+"""Download from the ONS verified-load API (carga verificada).
 
-Problemas conocidos de la API (ver docs/fase1_exploracion.md):
-- Campos vacíos que dejan el JSON inválido (`"val_cargammgd": ,`).
-- Truncamiento silencioso en rangos largos (~5.000 filas).
-- Intervalos futuros con carga 0.0.
-Por eso se descarga mes a mes y cada mes se valida antes de guardarlo.
+Known API problems (see docs/phase1_exploration.md):
+- Empty fields that make the JSON invalid (`"val_cargammgd": ,`).
+- Silent truncation on long ranges (~5,000 rows).
+- Future intervals returned with load 0.0.
+That is why data is downloaded month by month and each month is validated before saving.
+
+The raw columns keep the API's original (Portuguese) field names, so they can be
+traced back to the ONS documentation.
 """
 from __future__ import annotations
 
@@ -17,111 +20,111 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 import requests
 
-from .config import AREA_ONS, RAW_DIR
+from .config import ONS_AREA, RAW_DIR
 
 URL = "https://apicarga.ons.org.br/prd/cargaverificada"
-COLUMNAS_NUM = [
+NUMERIC_COLUMNS = [
     "val_cargaglobal", "val_cargaglobalcons", "val_cargaglobalsmmgd",
     "val_cargasupervisionada", "val_carganaosupervisionada", "val_cargammgd",
-    "val_consistencia",  # en MW, no es una bandera: casi siempre 0, a veces decimal
+    "val_consistencia",  # in MW, not a flag: almost always 0, sometimes a decimal
 ]
-_CAMPO_VACIO = re.compile(r":\s*(?=[,}])")  # "campo": ,  ->  "campo": null,
+_EMPTY_FIELD = re.compile(r":\s*(?=[,}])")  # "field": ,  ->  "field": null,
 
 
-def _parse(texto: str) -> list[dict]:
-    datos = json.loads(_CAMPO_VACIO.sub(": null", texto))
-    if not isinstance(datos, list):
-        raise ValueError(f"Respuesta inesperada de la API: {str(datos)[:200]}")
-    return datos
+def _parse(body: str) -> list[dict]:
+    data = json.loads(_EMPTY_FIELD.sub(": null", body))
+    if not isinstance(data, list):
+        raise ValueError(f"Unexpected API response: {str(data)[:200]}")
+    return data
 
 
-def fetch_period(ini: date, fim: date, area: str = AREA_ONS, reintentos: int = 4) -> list[dict]:
-    """Una petición a la API, con reintentos y espera creciente."""
-    params = {"dat_inicio": ini.isoformat(), "dat_fim": fim.isoformat(), "cod_areacarga": area}
-    for intento in range(1, reintentos + 1):
+def fetch_period(start: date, end: date, area: str = ONS_AREA, retries: int = 4) -> list[dict]:
+    """One API request, with retries and growing waits."""
+    params = {"dat_inicio": start.isoformat(), "dat_fim": end.isoformat(), "cod_areacarga": area}
+    for attempt in range(1, retries + 1):
         try:
             r = requests.get(URL, params=params, timeout=180)
             r.raise_for_status()
             return _parse(r.text)
         except (requests.RequestException, ValueError) as exc:
-            if intento == reintentos:
-                raise RuntimeError(f"Fallo al descargar {ini}..{fim}: {type(exc).__name__}") from exc
-            time.sleep(2 ** intento)
-    return []  # inalcanzable
+            if attempt == retries:
+                raise RuntimeError(f"Download failed for {start}..{end}: {type(exc).__name__}") from exc
+            time.sleep(2 ** attempt)
+    return []  # unreachable
 
 
-def _dias(ini: date, fim: date) -> set[str]:
-    return {(ini + timedelta(d)).isoformat() for d in range((fim - ini).days + 1)}
+def _days(start: date, end: date) -> set[str]:
+    return {(start + timedelta(d)).isoformat() for d in range((end - start).days + 1)}
 
 
-def fetch_month(anio: int, mes: int, area: str = AREA_ONS, forzar: bool = False) -> tuple[list[dict], dict]:
-    """Descarga un mes completo y lo valida.
+def fetch_month(year: int, month: int, area: str = ONS_AREA, force: bool = False) -> tuple[list[dict], dict]:
+    """Download one full month and validate it.
 
-    Si la primera respuesta no trae todos los días (truncamiento),
-    se vuelve a pedir semana a semana. Los meses válidos se guardan
-    en data/raw/ons/ para no repetir la descarga.
+    If the first response does not contain every day (truncation),
+    the month is requested again week by week. Valid months are cached
+    in data/raw/ons/ so the download is not repeated.
     """
-    ini = date(anio, mes, 1)
-    fim = date(anio, mes, calendar.monthrange(anio, mes)[1])
-    esperados = _dias(ini, fim)
-    cache = RAW_DIR / "ons" / f"{area}_{anio}-{mes:02d}.json"
-    meta = cache.with_suffix(".meta.json")  # guarda lo ocurrido en la descarga original
+    start = date(year, month, 1)
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    expected = _days(start, end)
+    cache = RAW_DIR / "ons" / f"{area}_{year}-{month:02d}.json"
+    meta = cache.with_suffix(".meta.json")  # records what happened in the original download
 
-    info = {"area": area, "mes": ini, "dias_esperados": len(esperados), "desde_cache": False,
-            "truncado_primera_respuesta": False}
+    info = {"area": area, "month": start, "expected_days": len(expected), "from_cache": False,
+            "truncated_first_response": False}
 
-    if cache.exists() and meta.exists() and not forzar:
-        filas = json.loads(cache.read_text(encoding="utf-8"))
-        info["desde_cache"] = True
-        info["truncado_primera_respuesta"] = json.loads(meta.read_text())["truncado_primera_respuesta"]
+    if cache.exists() and meta.exists() and not force:
+        rows = json.loads(cache.read_text(encoding="utf-8"))
+        info["from_cache"] = True
+        info["truncated_first_response"] = json.loads(meta.read_text())["truncated_first_response"]
     else:
-        filas = fetch_period(ini, fim, area)
-        if {f["dat_referencia"] for f in filas} != esperados:
-            info["truncado_primera_respuesta"] = True
-            filas = []
-            d = ini
-            while d <= fim:
-                fin_tramo = min(d + timedelta(days=6), fim)
-                filas += fetch_period(d, fin_tramo, area)
-                d = fin_tramo + timedelta(days=1)
+        rows = fetch_period(start, end, area)
+        if {r["dat_referencia"] for r in rows} != expected:
+            info["truncated_first_response"] = True
+            rows = []
+            d = start
+            while d <= end:
+                chunk_end = min(d + timedelta(days=6), end)
+                rows += fetch_period(d, chunk_end, area)
+                d = chunk_end + timedelta(days=1)
                 time.sleep(0.3)
 
-    recibidos = {f["dat_referencia"] for f in filas}
-    claves = [f["din_referenciautc"] for f in filas]
+    received = {r["dat_referencia"] for r in rows}
+    keys = [r["din_referenciautc"] for r in rows]
     info.update({
-        "filas": len(filas),
-        "dias_recibidos": len(recibidos & esperados),
-        "dias_faltantes": sorted(esperados - recibidos),
-        "dias_fuera_de_rango": sorted(recibidos - esperados),
-        "duplicados": len(claves) - len(set(claves)),
+        "rows": len(rows),
+        "received_days": len(received & expected),
+        "missing_days": sorted(expected - received),
+        "out_of_range_days": sorted(received - expected),
+        "duplicates": len(keys) - len(set(keys)),
     })
-    info["ok"] = not info["dias_faltantes"] and not info["dias_fuera_de_rango"]
+    info["ok"] = not info["missing_days"] and not info["out_of_range_days"]
 
-    if info["ok"] and not info["desde_cache"]:
+    if info["ok"] and not info["from_cache"]:
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(filas), encoding="utf-8")
+        cache.write_text(json.dumps(rows), encoding="utf-8")
         meta.write_text(json.dumps({
-            "truncado_primera_respuesta": info["truncado_primera_respuesta"],
-            "descargado_en": datetime.now(timezone.utc).isoformat(),
+            "truncated_first_response": info["truncated_first_response"],
+            "downloaded_at": datetime.now(timezone.utc).isoformat(),
         }))
-    return filas, info
+    return rows, info
 
 
-def to_dataframe(filas: list[dict], descargado_en: datetime | None = None) -> pd.DataFrame:
-    """Convierte las filas a tipos correctos y elimina duplicados exactos de instante.
+def to_dataframe(rows: list[dict], downloaded_at: datetime | None = None) -> pd.DataFrame:
+    """Convert rows to proper types and drop exact duplicate timestamps.
 
-    Si un instante aparece dos veces, se queda la versión con
-    din_atualizacao más reciente (la última revisión del ONS).
+    If a timestamp appears twice, keep the version with the most recent
+    din_atualizacao (the latest ONS revision).
     """
-    df = pd.DataFrame(filas)
+    df = pd.DataFrame(rows)
     df["din_referenciautc"] = pd.to_datetime(df["din_referenciautc"], utc=True)
     df["din_atualizacao"] = pd.to_datetime(df["din_atualizacao"], utc=True)
     df["dat_referencia"] = pd.to_datetime(df["dat_referencia"]).dt.date
-    for c in COLUMNAS_NUM:
+    for c in NUMERIC_COLUMNS:
         df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
     df = (df.sort_values("din_atualizacao")
             .drop_duplicates(subset=["cod_areacarga", "din_referenciautc"], keep="last")
             .sort_values("din_referenciautc")
             .reset_index(drop=True))
-    df["descargado_en"] = descargado_en or datetime.now(timezone.utc)
+    df["downloaded_at"] = downloaded_at or datetime.now(timezone.utc)
     return df.rename(columns={"cod_areacarga": "area"})

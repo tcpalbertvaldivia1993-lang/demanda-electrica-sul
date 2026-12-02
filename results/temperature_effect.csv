@@ -1,0 +1,4 @@
+without temperature,with temperature,RMSE without,RMSE with,RMSE reduction %,R² without,R² with,MAE without,MAE with
+E4 calendar only,E6 selected,455.5808,303.1051,33.4684,0.6581,0.8486,303.3172,241.7386
+P1 lags + calendar,P2 + yesterday's temperature,238.2793,236.3707,0.8010,0.9065,0.9080,177.8019,176.2483
+P1 lags + calendar,P3 + same-day temperature (perfect),238.2793,234.1898,1.7163,0.9065,0.9096,177.8019,184.0061

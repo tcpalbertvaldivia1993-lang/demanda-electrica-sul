@@ -1,59 +1,60 @@
--- Esquema base. Idempotente: se puede ejecutar varias veces.
+-- Base schema. Idempotent: it can be run many times.
 
--- Carga semihoraria del ONS, tal como llega (nombres originales de la API).
-CREATE TABLE IF NOT EXISTS carga_semihoraria (
+-- Half-hourly ONS load, as received (the API's original Portuguese field names).
+CREATE TABLE IF NOT EXISTS ons_load_halfhourly (
     area                        TEXT             NOT NULL,
-    din_referenciautc           TIMESTAMPTZ      NOT NULL,  -- fin del intervalo de 30 min, en UTC
-    dat_referencia              DATE             NOT NULL,  -- fecha LOCAL (America/Sao_Paulo)
-    val_cargaglobal             DOUBLE PRECISION,           -- MW; incluye MMGD desde 2019-02-17
-    val_cargaglobalcons         DOUBLE PRECISION,
-    val_cargaglobalsmmgd        DOUBLE PRECISION,           -- sin MMGD (NULL antes de 2019-02-17)
-    val_cargasupervisionada     DOUBLE PRECISION,
-    val_carganaosupervisionada  DOUBLE PRECISION,
-    val_cargammgd               DOUBLE PRECISION,           -- MMGD estimada (NULL antes de 2019-02-17)
-    val_consistencia            DOUBLE PRECISION,           -- MW; casi siempre 0 (ajuste de consistencia del ONS)
-    din_atualizacao             TIMESTAMPTZ,                -- última revisión del ONS
-    descargado_en               TIMESTAMPTZ      NOT NULL,
+    din_referenciautc           TIMESTAMPTZ      NOT NULL,  -- END of the 30-min interval, in UTC
+    dat_referencia              DATE             NOT NULL,  -- LOCAL date (America/Sao_Paulo)
+    val_cargaglobal             DOUBLE PRECISION,           -- MW; includes MMGD since 2019-02-17
+    val_cargaglobalcons         DOUBLE PRECISION,           -- MW; global load as corrected (consistida) by the ONS
+    val_cargaglobalsmmgd        DOUBLE PRECISION,           -- excluding MMGD (NULL before 2019-02-17)
+    val_cargasupervisionada     DOUBLE PRECISION,           -- supervised load
+    val_carganaosupervisionada  DOUBLE PRECISION,           -- non-supervised load
+    val_cargammgd               DOUBLE PRECISION,           -- estimated MMGD (NULL before 2019-02-17)
+    val_consistencia            DOUBLE PRECISION,           -- MW; almost always 0 (ONS consistency adjustment)
+    din_atualizacao             TIMESTAMPTZ,                -- latest ONS revision
+    downloaded_at               TIMESTAMPTZ      NOT NULL,
     PRIMARY KEY (area, din_referenciautc)
 );
-CREATE INDEX IF NOT EXISTS ix_carga_fecha ON carga_semihoraria (area, dat_referencia);
+CREATE INDEX IF NOT EXISTS ix_ons_load_date ON ons_load_halfhourly (area, dat_referencia);
 
--- Registro de cada mes descargado (para detectar truncamientos).
-CREATE TABLE IF NOT EXISTS log_descarga_ons (
+-- One row per downloaded month (to detect truncation).
+CREATE TABLE IF NOT EXISTS ons_download_log (
     area                        TEXT     NOT NULL,
-    mes                         DATE     NOT NULL,
-    filas                       INTEGER  NOT NULL,
-    dias_esperados              INTEGER  NOT NULL,
-    dias_recibidos              INTEGER  NOT NULL,
-    duplicados                  INTEGER  NOT NULL,
-    truncado_primera_respuesta  BOOLEAN  NOT NULL,
-    desde_cache                 BOOLEAN  NOT NULL,
+    month                       DATE     NOT NULL,
+    rows                        INTEGER  NOT NULL,
+    expected_days               INTEGER  NOT NULL,
+    received_days               INTEGER  NOT NULL,
+    duplicates                  INTEGER  NOT NULL,
+    truncated_first_response    BOOLEAN  NOT NULL,
+    from_cache                  BOOLEAN  NOT NULL,
     ok                          BOOLEAN  NOT NULL,
-    registrado_en               TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (area, mes)
+    logged_at                   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (area, month)
 );
 
-CREATE TABLE IF NOT EXISTS ciudades (
-    ciudad          TEXT PRIMARY KEY,
-    latitud         DOUBLE PRECISION NOT NULL,
-    longitud        DOUBLE PRECISION NOT NULL,
-    poblacion_2022  INTEGER NOT NULL,  -- IBGE, Censo 2022
-    cod_ibge        TEXT NOT NULL,
-    elevacion_m     DOUBLE PRECISION   -- elevación del punto de rejilla de Open-Meteo
+CREATE TABLE IF NOT EXISTS cities (
+    city             TEXT PRIMARY KEY,
+    latitude         DOUBLE PRECISION NOT NULL,
+    longitude        DOUBLE PRECISION NOT NULL,
+    population_2022  INTEGER NOT NULL,  -- IBGE, 2022 Census
+    ibge_code        TEXT NOT NULL,
+    elevation_m      DOUBLE PRECISION   -- elevation of the Open-Meteo grid point
 );
 
-CREATE TABLE IF NOT EXISTS clima_diario (
-    fecha       DATE NOT NULL,
-    ciudad      TEXT NOT NULL REFERENCES ciudades (ciudad),
-    temp_media  DOUBLE PRECISION,
+CREATE TABLE IF NOT EXISTS weather_daily (
+    date        DATE NOT NULL,
+    city        TEXT NOT NULL REFERENCES cities (city),
+    temp_mean   DOUBLE PRECISION,
     temp_max    DOUBLE PRECISION,
     temp_min    DOUBLE PRECISION,
-    PRIMARY KEY (fecha, ciudad)
+    PRIMARY KEY (date, city)
 );
 
-CREATE TABLE IF NOT EXISTS feriados (
-    fecha   DATE NOT NULL,
-    nombre  TEXT NOT NULL,
-    tipo    TEXT NOT NULL CHECK (tipo IN ('nacional', 'estadual', 'facultativo')),
-    PRIMARY KEY (fecha, nombre)
+-- Holiday names stay in Portuguese (as returned by the holidays library).
+CREATE TABLE IF NOT EXISTS holidays (
+    date    DATE NOT NULL,
+    name    TEXT NOT NULL,
+    type    TEXT NOT NULL CHECK (type IN ('national', 'state', 'optional')),
+    PRIMARY KEY (date, name)
 );

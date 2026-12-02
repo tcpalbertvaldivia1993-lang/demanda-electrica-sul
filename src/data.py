@@ -1,47 +1,47 @@
-"""Lectura del dataset diario desde Neon, con protección del test."""
+"""Reading the daily dataset from Neon, with test-set protection."""
 from __future__ import annotations
 
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-from .config import CONJUNTOS
+from .config import SPLITS
 
 
-def cargar_dataset(engine: Engine, conjuntos=("train", "val"), solo_validos: bool = True,
-                   permitir_test: bool = False) -> pd.DataFrame:
-    """Lee v_dataset_diario para los conjuntos pedidos y añade la columna `conjunto`.
+def load_dataset(engine: Engine, splits=("train", "val"), valid_only: bool = True,
+                 allow_test: bool = False) -> pd.DataFrame:
+    """Read v_daily_dataset for the requested splits and add a `split` column.
 
-    El test solo se puede leer con permitir_test=True: así ningún análisis
-    exploratorio ni de selección lo toca por accidente.
+    The test set can only be read with allow_test=True, so that no exploratory
+    or selection analysis touches it by accident.
     """
-    conjuntos = tuple(conjuntos)
-    desconocidos = set(conjuntos) - set(CONJUNTOS)
-    if desconocidos:
-        raise ValueError(f"Conjuntos desconocidos: {desconocidos}")
-    if "test" in conjuntos and not permitir_test:
-        raise PermissionError("El test solo se lee en la evaluación final (permitir_test=True).")
+    splits = tuple(splits)
+    unknown = set(splits) - set(SPLITS)
+    if unknown:
+        raise ValueError(f"Unknown splits: {unknown}")
+    if "test" in splits and not allow_test:
+        raise PermissionError("The test set is only read in the final evaluation (allow_test=True).")
 
-    partes = []
+    parts = []
     with engine.connect() as conn:
-        for nombre in conjuntos:
-            ini, fin = CONJUNTOS[nombre]
+        for name in splits:
+            start, end = SPLITS[name]
             df = pd.read_sql(
-                text("SELECT * FROM v_dataset_diario WHERE fecha BETWEEN :ini AND :fin ORDER BY fecha"),
-                conn, params={"ini": ini, "fin": fin},
+                text("SELECT * FROM v_daily_dataset WHERE date BETWEEN :start AND :end ORDER BY date"),
+                conn, params={"start": start, "end": end},
             )
-            df["conjunto"] = nombre
-            partes.append(df)
-    df = pd.concat(partes, ignore_index=True)
-    df["fecha"] = pd.to_datetime(df["fecha"])
-    if solo_validos:
-        df = df[df["dia_completo"]].copy()
-    return df.sort_values("fecha").reset_index(drop=True)
+            df["split"] = name
+            parts.append(df)
+    df = pd.concat(parts, ignore_index=True)
+    df["date"] = pd.to_datetime(df["date"])
+    if valid_only:
+        df = df[df["complete_day"]].copy()
+    return df.sort_values("date").reset_index(drop=True)
 
 
-def tipo_dia(df: pd.DataFrame) -> pd.Series:
-    """Laborable / sábado / domingo o feriado (los facultativos cuentan como laborables)."""
-    t = pd.Series("Laborable", index=df.index)
-    t[df["dia_semana"] == 6] = "Sábado"
-    t[(df["dia_semana"] == 7) | df["es_feriado"]] = "Domingo o feriado"
+def day_type(df: pd.DataFrame) -> pd.Series:
+    """Weekday / Saturday / Sunday or holiday (optional days off count as weekdays)."""
+    t = pd.Series("Weekday", index=df.index)
+    t[df["weekday"] == 6] = "Saturday"
+    t[(df["weekday"] == 7) | df["is_holiday"]] = "Sunday or holiday"
     return t

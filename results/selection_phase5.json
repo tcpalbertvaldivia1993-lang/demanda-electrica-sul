@@ -1,0 +1,41 @@
+{
+  "frozen_at": "2026-12-01T20:37:55+00:00",
+  "translation_note": "Translated from Spanish on 2026-12-02 (names and labels only; thresholds, variables and formulas unchanged). frozen_at is the original freeze time, before the test was read.",
+  "rule": "validation RMSE 2023; extras only if they improve by ≥ 1 %",
+  "explain_options": {
+    "cold_base": 12,
+    "heat_base": 20,
+    "temp": "temp_mean_wtd",
+    "inertia": false
+  },
+  "E5_options": {
+    "cold_base": 12,
+    "heat_base": 20,
+    "temp": "temp_mean_wtd",
+    "inertia": false
+  },
+  "chosen_extras": [
+    "heat × time",
+    "month",
+    "year-end holidays"
+  ],
+  "formulas": {
+    "B0 train mean": "load_mw ~ 1",
+    "B1 weekday × month": "load_mw ~ C(dow) * C(month_c)",
+    "B2 naive (7 days ago)": "naive: load 7 days earlier",
+    "E1 T only (linear)": "load_mw ~ T",
+    "E2 T + T² only": "load_mw ~ T + I(T**2)",
+    "E3 degree-days only (+ heat × time)": "load_mw ~ hdd + cdd + cdd:t",
+    "E4 calendar only": "load_mw ~ t + C(dow) + holiday + carnival_corpus + eve + covid + C(month_c) + year_end",
+    "E5 calendar + degree-days": "load_mw ~ t + C(dow) + holiday + carnival_corpus + eve + covid + hdd + cdd",
+    "E6 selected": "load_mw ~ t + C(dow) + holiday + carnival_corpus + eve + covid + hdd + cdd + cdd:t + C(month_c) + year_end",
+    "P1 lags + calendar": "load_mw ~ load_lag1 + load_lag7 + C(dow) + holiday + holiday_lag1 + holiday_lag7 + carnival_corpus + eve + covid + C(month_c) + year_end",
+    "P2 + yesterday's temperature": "load_mw ~ load_lag1 + load_lag7 + C(dow) + holiday + holiday_lag1 + holiday_lag7 + carnival_corpus + eve + covid + C(month_c) + year_end + hdd_lag1 + cdd_lag1",
+    "P3 + same-day temperature (perfect)": "load_mw ~ load_lag1 + load_lag7 + C(dow) + holiday + holiday_lag1 + holiday_lag7 + carnival_corpus + eve + covid + C(month_c) + year_end + hdd + cdd"
+  },
+  "final_fit": "train + val + 2024 without ('2024-04-27', '2024-06-30')",
+  "test": [
+    "2025-01-01",
+    "2026-10-31"
+  ]
+}

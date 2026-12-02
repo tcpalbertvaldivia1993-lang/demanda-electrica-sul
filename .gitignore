@@ -1,7 +1,7 @@
-# Credenciales
+# Credentials
 .env
 
-# Entorno
+# Environment
 .venv/
 __pycache__/
 *.pyc
@@ -9,8 +9,8 @@ __pycache__/
 # Jupyter
 .ipynb_checkpoints/
 
-# Datos crudos descargados
+# Downloaded raw data
 data/raw/
 
-# Instrucciones locales para Claude Code
+# Local instructions for Claude Code
 CLAUDE.md

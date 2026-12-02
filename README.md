@@ -1,177 +1,180 @@
-# ¿Cuánto ayuda la temperatura a explicar la demanda eléctrica diaria en Rio Grande do Sul?
+# How much does temperature help explain daily electricity demand in Rio Grande do Sul?
 
-Proyecto de portafolio con regresión lineal, Python, SQL (Neon/PostgreSQL) y datos abiertos del
-ONS (operador del sistema eléctrico brasileño) y de Open-Meteo.
+A portfolio project with linear regression, Python, SQL (Neon/PostgreSQL) and open data from the
+ONS (Brazil's national electricity system operator) and Open-Meteo.
 
-**Dashboard interactivo:** https://demanda-electrica-sul.vercel.app
+**Interactive dashboard:** https://demanda-electrica-sul.vercel.app
 
-## Respuesta corta
+## Short answer
 
-En el **test** (ene-2025 → oct-2026, 669 días, nunca usados para elegir nada):
+On the **test set** (Jan 2025 → Oct 2026, 669 days, never used to choose anything):
 
-| Objetivo | Sin temperatura | Con temperatura | Mejora |
+| Goal | Without temperature | With temperature | Improvement |
 |---|---|---|---|
-| **Explicar** la carga diaria (mismo calendario) | RMSE 456 MW · R² 0,66 | RMSE **303 MW** · R² **0,85** | **−33 % de error** |
-| **Pronosticar** sabiendo la carga de ayer | RMSE 238 MW · R² 0,906 | 236 MW (temperatura de ayer) · 234 MW (temperatura del día, "perfecta") | −0,8 % / −1,7 % |
+| **Explain** daily load (same calendar) | RMSE 456 MW · R² 0.66 | RMSE **303 MW** · R² **0.85** | **−33 % error** |
+| **Forecast** knowing yesterday's load | RMSE 238 MW · R² 0.906 | 236 MW (yesterday's temperature) · 234 MW (same-day temperature, "perfect") | −0.8 % / −1.7 % |
 
-- **Para explicar la demanda, la temperatura ayuda mucho.** Para pronosticar a un día vista aporta muy poco,
-  porque la carga de ayer ya contiene el efecto del clima.
-- **La relación no es lineal:** entre 12 y 20 °C la temperatura no cambia la carga; por encima de 20 °C cada °C
-  suma unos **208 MW** (a finales de 2025), y esa sensibilidad **crece unos 10,6 MW/°C por año**; por debajo de 12 °C
-  cada °C suma unos 62 MW.
-- **La temperatura sola no basta** (R² entre −0,40 y 0,24 en test): sin calendario ni tendencia no supera a la media.
+- **To explain demand, temperature helps a lot.** To forecast one day ahead it adds very little,
+  because yesterday's load already contains the weather effect.
+- **The relationship is not linear:** between 12 and 20 °C temperature does not change load; above 20 °C each °C
+  adds about **208 MW** (late 2025), and that sensitivity **grows by about 10.6 MW/°C per year**; below 12 °C
+  each °C adds about 62 MW.
+- **Temperature alone is not enough** (R² between −0.40 and 0.24 on the test): without calendar or trend it does not beat the mean.
 
-![Temperatura vs carga](figures/fig02_temperatura_vs_carga.png)
+![Temperature vs load](figures/fig02_temperature_vs_load.png)
 
-## Datos
+## Data
 
-| Fuente | Qué | Detalle |
+| Source | What | Detail |
 |---|---|---|
-| [ONS – API de carga verificada](https://apicarga.ons.org.br/prd/cargaverificada) | Carga del área **RS**, cada 30 min | 2016-01-01 → 2026-10-31 · 189.938 intervalos |
-| [Open-Meteo Archive](https://open-meteo.com/en/docs/historical-weather-api) | Temperatura diaria media/máx/mín | Porto Alegre, Caxias do Sul, Pelotas, Santa Maria |
-| IBGE, Censo 2022 (tabla 4709) | Población de cada ciudad | Pesos de la temperatura media ponderada |
-| Librería `holidays` | Feriados nacionales, de RS y facultativos | 190 registros |
+| [ONS – verified-load API](https://apicarga.ons.org.br/prd/cargaverificada) (*carga verificada*) | **RS** area load, every 30 min | 2016-01-01 → 2026-10-31 · 189,938 intervals |
+| [Open-Meteo Archive](https://open-meteo.com/en/docs/historical-weather-api) | Daily mean/max/min temperature | Porto Alegre, Caxias do Sul, Pelotas, Santa Maria |
+| IBGE, 2022 Census (table 4709) | Population of each city | Weights for the weighted mean temperature |
+| `holidays` library | National, RS state and optional holidays | 190 records |
 
-**Variable objetivo:** media diaria de `val_cargaglobalcons` (carga global *consistida* por el ONS, en MW medios).
-Incluye la micro y minigeneración distribuida (MMGD) estimada desde el 17-feb-2019.
+**Target variable:** daily mean of `val_cargaglobalcons` (the ONS global load *consistida*, i.e. corrected, in average MW).
+It includes the estimated **MMGD** (*micro- and mini-distributed generation*, mostly rooftop solar) since 2019-02-17.
 
-### Problemas de datos encontrados (y cómo se trataron)
+### Data problems found (and how they were handled)
 
-| Problema | Tratamiento |
+| Problem | Treatment |
 |---|---|
-| JSON inválido antes de 2019 (campos de MMGD vacíos) | Se corrigen a `null` antes de leer |
-| Truncamiento silencioso en rangos largos (~5.000 filas, HTTP 200) | Descarga mes a mes, comprobando cada mes |
-| Intervalos futuros con carga 0 | Días incompletos marcados y excluidos |
-| Horario de verano (días de 46 y 50 medias horas) | Media diaria, no suma; intervalos esperados según la zona horaria |
-| Picos de medición (hasta 15.672 MW en una media hora) | Se usa la carga consistida; 2 días de 2016 con picos sin corregir se excluyen |
-| MMGD: del 0,8 % (2019) al 12 % (2025) de la carga | Sin salto visible en 2019, pero sí una deriva creciente (ver Limitaciones) |
+| Invalid JSON before 2019 (empty MMGD fields) | Fixed to `null` before parsing |
+| Silent truncation on long ranges (~5,000 rows, HTTP 200) | Download month by month, checking every month |
+| Future intervals with load 0 | Incomplete days flagged and excluded |
+| Daylight saving time (days with 46 and 50 half hours) | Daily mean, not sum; expected intervals from the time zone |
+| Metering spikes (up to 15,672 MW in one half hour) | The corrected load is used; 2 days in 2016 with uncorrected spikes are excluded |
+| MMGD: from 0.8 % (2019) to 12 % (2025) of load | No visible jump in 2019, but a growing drift (see Limitations) |
 
-3.955 de los 3.957 días son válidos.
+3,955 of the 3,957 days are valid.
 
-## Arquitectura
+## Architecture
 
 ```
 ONS API ─┐
-Open-Meteo ─┼─> Python (src/) ─> Neon (PostgreSQL) ─> vista SQL v_dataset_diario ─> notebooks
-IBGE / holidays ┘
+Open-Meteo ─┼─> Python (src/) ─> Neon (PostgreSQL) ─> SQL view v_daily_dataset ─> notebooks
+IBGE / holidays ┘                                   └─> src/export_web.py ─> web/ (Vercel)
 ```
 
-Todos los análisis leen de Neon. Las tablas guardan la carga semihoraria original; la vista
-`v_dataset_diario` la agrega por día, une el clima y el calendario y marca los días no válidos.
+All analyses read from Neon. The tables store the original half-hourly load; the view
+`v_daily_dataset` aggregates it by day, joins weather and calendar, and flags invalid days.
 
-## Método
+## Method
 
-| Conjunto | Fechas | Uso |
+| Split | Dates | Use |
 |---|---|---|
-| Entrenamiento | 2016–2022 | Ajustar modelos |
-| Validación | 2023 | Elegir umbrales y variables |
-| 2024 | — | Análisis aparte de las inundaciones; después, reajuste final sin la ventana 27-abr → 30-jun |
-| **Test** | ene-2025 → oct-2026 | Evaluación final, **una sola vez** |
+| Training | 2016–2022 | Fit models |
+| Validation | 2023 | Choose thresholds and variables |
+| 2024 | — | Separate analysis of the floods; then a final refit excluding the window 27 Apr → 30 Jun |
+| **Test** | Jan 2025 → Oct 2026 | Final evaluation, **only once** |
 
-- **Selección con validación:** umbrales de grados-día (frío 12–18 °C, calor 15–22 °C) y variables extra
-  añadidas de una en una solo si bajan el RMSE de validación ≥ 1 %. Resultado: frío **12 °C**, calor **20 °C**,
-  más calor × tiempo, mes y vacaciones de fin de año.
-- La configuración se congeló en [`resultados/seleccion_fase5.json`](resultados/seleccion_fase5.json) **antes** de leer el test,
-  y la función que carga los datos se niega a devolver el test si no se pide explícitamente.
-- **Dos enfoques separados:** *explicar* (temperatura observada del mismo día, sin carga pasada) y
-  *pronosticar* (solo información del día anterior; la variante con la temperatura real del día es un límite superior).
-- Errores estándar HAC (Newey-West) por la autocorrelación de los residuos.
+- **Selection with validation:** degree-day thresholds (cold 12–18 °C, heat 15–22 °C) and extra variables
+  added one at a time only if they lower validation RMSE by ≥ 1 %. Result: cold **12 °C**, heat **20 °C**,
+  plus heat × time, month and year-end holidays.
+- The configuration was frozen in [`results/selection_phase5.json`](results/selection_phase5.json) **before** reading the test,
+  and the function that loads the data refuses to return the test set unless explicitly asked.
+- **Two separate approaches:** *explain* (observed same-day temperature, no past load) and
+  *forecast* (only information from the day before; the variant with the actual same-day temperature is an upper bound).
+- HAC (Newey-West) standard errors because of residual autocorrelation.
+- *Note:* the project was originally written in Spanish and translated to English after the evaluation. Only names and
+  labels changed; the frozen selection keeps its original timestamp, and re-running every notebook gives identical figures.
 
-## Resultados
+## Results
 
-Métricas en test (fuente: [`resultados/metricas.csv`](resultados/metricas.csv)):
+Test metrics (source: [`results/metrics.csv`](results/metrics.csv)):
 
-| Enfoque | Modelo | MAE (MW) | RMSE (MW) | R² |
+| Approach | Model | MAE (MW) | RMSE (MW) | R² |
 |---|---|---|---|---|
-| Baseline | B0 media del train | 784 | 1006 | −0,667 |
-| Baseline | B1 día de la semana × mes | 675 | 795 | −0,042 |
-| Baseline | B2 ingenuo (igual que hace 7 días) | 358 | 490 | 0,604 |
-| Explicar | E1 solo T (lineal) | 762 | 921 | −0,398 |
-| Explicar | E2 solo T + T² | 720 | 834 | −0,145 |
-| Explicar | E3 solo grados-día (+ calor × tiempo) | 601 | 678 | 0,243 |
-| Explicar | E4 solo calendario | 303 | 456 | 0,658 |
-| Explicar | E5 calendario + grados-día | 286 | 381 | 0,760 |
-| Explicar | **E6 seleccionado** | **242** | **303** | **0,849** |
-| Pronosticar | P1 rezagos + calendario | 178 | 238 | 0,906 |
-| Pronosticar | P2 + temperatura de ayer | 176 | 236 | 0,908 |
-| Pronosticar | P3 + temperatura del día (perfecta) | 184 | 234 | 0,910 |
+| Baseline | B0 train mean | 784 | 1006 | −0.667 |
+| Baseline | B1 weekday × month | 675 | 795 | −0.042 |
+| Baseline | B2 naive (same as 7 days ago) | 358 | 490 | 0.604 |
+| Explain | E1 T only (linear) | 762 | 921 | −0.398 |
+| Explain | E2 T + T² only | 720 | 834 | −0.145 |
+| Explain | E3 degree-days only (+ heat × time) | 601 | 678 | 0.243 |
+| Explain | E4 calendar only | 303 | 456 | 0.658 |
+| Explain | E5 calendar + degree-days | 286 | 381 | 0.760 |
+| Explain | **E6 selected** | **242** | **303** | **0.849** |
+| Forecast | P1 lags + calendar | 178 | 238 | 0.906 |
+| Forecast | P2 + yesterday's temperature | 176 | 236 | 0.908 |
+| Forecast | P3 + same-day temperature (perfect) | 184 | 234 | 0.910 |
 
-En validación (2023), E6 tenía RMSE 192 MW y R² 0,924: **empeora en el test** (ver Limitaciones).
+On validation (2023), E6 had RMSE 192 MW and R² 0.924: **it gets worse on the test** (see Limitations).
 
-![Test real vs predicho](figures/fig06_test_real_vs_predicho.png)
+![Test actual vs predicted](figures/fig06_test_actual_vs_predicted.png)
 
-### Inundaciones de mayo de 2024
+### The May 2024 floods
 
-Con un modelo de referencia ajustado en 2016–2023 (contrafactual "sin inundación"):
+With a reference model fitted on 2016–2023 (a "no flood" counterfactual):
 
-- La carga cayó entre un **14 y un 16 %** durante **2–3 semanas** (30-abr → ~20-may), con un mínimo del **−30 %
-  el 5 de mayo**. Entre **220 y 310 GWh** no se consumieron o no se suministraron (rango según la corrección de nivel).
-- Cerca del 20 % de la caída es MMGD estimada más baja por la nubosidad, no menos consumo.
-- No hay un déficit persistente medible después de junio de 2024.
-- No se puede separar la demanda perdida de los cortes de suministro.
+- Load fell by **14 to 16 %** for **2–3 weeks** (30 Apr → ~20 May), with a low of **−30 %
+  on 5 May**. Between **220 and 310 GWh** were not consumed or not supplied (range depending on the level correction).
+- About 20 % of the drop is lower estimated MMGD due to cloud cover, not lower consumption.
+- There is no measurable persistent deficit after June 2024.
+- Lost demand cannot be separated from supply outages.
 
-![Inundaciones 2024](figures/fig05_inundaciones_2024.png)
+![2024 floods](figures/fig05_floods_2024.png)
 
-## Limitaciones
+## Limitations
 
-1. **El modelo explicativo pierde nivel con el tiempo.** En el test subestima la carga un **3,9 %** de media
-   (174 MW; ~5,8 % en verano). Cerca de la mitad es MMGD estimada que crece más deprisa de lo previsto, y la otra
-   mitad es la carga sin MMGD, que volvió a crecer en 2024–2025 tras años planos. Una tendencia lineal no lo anticipa.
-2. **La "carga" mezcla demanda y una estimación de MMGD** que el ONS suma desde 2019; parte de la tendencia es un efecto de medición.
-3. **Residuos autocorrelacionados** (Durbin-Watson 0,46–0,87 en E6). Con errores HAC, los intervalos son ~2 veces más anchos,
-   pero los efectos de la temperatura siguen siendo claramente distintos de cero.
-4. **Error de especificación encontrado después del test:** un feriado en domingo resta a la vez el efecto domingo y el
-   efecto feriado. No se corrigió para no ajustar el modelo al test.
-5. **Temperatura como proxy:** 4 ciudades ponderadas por población; sin humedad, radiación ni variables económicas.
-6. El umbral de frío quedó en el borde de la rejilla (12 °C), aunque el error es casi igual entre 12 y 18 °C.
+1. **The explanatory model loses its level over time.** On the test it underestimates load by **3.9 %** on average
+   (174 MW; ~5.8 % in summer). About half is estimated MMGD growing faster than expected, and the other
+   half is load excluding MMGD, which grew again in 2024–2025 after flat years. A linear trend does not anticipate it.
+2. **"Load" mixes demand and an MMGD estimate** that the ONS adds since 2019; part of the trend is a metering effect.
+3. **Autocorrelated residuals** (Durbin-Watson 0.46–0.87 for E6). With HAC errors, intervals are ~2 times wider,
+   but the temperature effects remain clearly non-zero.
+4. **Specification error found after the test:** a holiday on a Sunday subtracts both the Sunday effect and the
+   holiday effect. It was not fixed, to avoid fitting the model to the test.
+5. **Temperature as a proxy:** 4 population-weighted cities; no humidity, radiation or economic variables.
+6. The cold threshold ended up on the edge of the grid (12 °C), although the error is almost the same between 12 and 18 °C.
 
-**Trabajo futuro** (habría que validarlo con datos posteriores a oct-2026): aplicar el efecto feriado solo a días laborables,
-modelar por separado la carga sin MMGD y la MMGD, una tendencia más flexible o reajustes periódicos, y pendientes de frío y
-calor que cambien con el tiempo.
+**Future work** (would need validating with data after Oct 2026): apply the holiday effect only to weekdays,
+model the load excluding MMGD and the MMGD separately, a more flexible trend or periodic refits, and cold and
+heat slopes that change over time.
 
-## Estructura
+## Structure
 
 ```
-demanda-electrica-sul/
-├── docs/fase1_exploracion.md   # exploración de las APIs y decisiones de datos
-├── sql/                        # esquema, vistas y tabla de predicciones
-├── src/                        # ingesta, conexión, variables, estilo de gráficos
+rs-electricity-demand/
+├── docs/phase1_exploration.md   # API exploration and data decisions
+├── sql/                         # schema, views and predictions table
+├── src/                         # ingestion, connection, features, chart style, web export
 ├── notebooks/
-│   ├── 01_ingesta.ipynb        # descarga → Neon + controles de calidad
-│   ├── 02_eda.ipynb            # exploración (solo 2016–2023)
-│   ├── 03_inundaciones.ipynb   # mayo 2024
-│   ├── 04_modelos.ipynb        # selección, congelado y test
-│   └── 05_residuos.ipynb       # diagnóstico
-├── figures/                    # gráficos generados por los notebooks
-├── resultados/                 # selección congelada y métricas
-└── web/                        # dashboard estático (HTML + JS) publicado en Vercel
+│   ├── 01_ingestion.ipynb             # download → Neon + quality checks
+│   ├── 02_eda.ipynb                   # exploration (2016–2023 only)
+│   ├── 03_floods.ipynb                # May 2024
+│   ├── 04_models.ipynb                # selection, freeze and test
+│   ├── 05_residuals.ipynb             # diagnostics
+│   └── 06_regression_tutorial.ipynb   # tutorial: linear regression step by step (train/val only)
+├── figures/                     # charts generated by the notebooks
+├── results/                     # frozen selection and metrics
+└── web/                         # static dashboard (HTML + JS) published on Vercel
 ```
 
-## Cómo reproducirlo
+## How to reproduce
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env            # y pon tu DATABASE_URL de Neon
-.venv/bin/python -m ipykernel install --user --name demanda-electrica-sul
+cp .env.example .env            # and put your Neon DATABASE_URL in it
+.venv/bin/python -m ipykernel install --user --name rs-electricity-demand
 cd notebooks
-for n in 01_ingesta 02_eda 03_inundaciones 04_modelos 05_residuos; do
+for n in 01_ingestion 02_eda 03_floods 04_models 05_residuals 06_regression_tutorial; do
   ../.venv/bin/jupyter nbconvert --to notebook --execute --inplace \
-    --ExecutePreprocessor.timeout=1800 --ExecutePreprocessor.kernel_name=demanda-electrica-sul $n.ipynb
+    --ExecutePreprocessor.timeout=1800 --ExecutePreprocessor.kernel_name=rs-electricity-demand $n.ipynb
 done
 ```
 
-La primera ejecución de `01_ingesta` descarga 130 meses del ONS (unos 4 minutos) y los guarda en `data/raw/`
-(fuera de Git). Probado con Python 3.14. El ONS revisa sus series de vez en cuando: una descarga posterior
-puede cambiar ligeramente las cifras.
+The first run of `01_ingestion` downloads 130 months from the ONS (about 4 minutes) and caches them in `data/raw/`
+(outside Git). Tested with Python 3.14. The ONS revises its series from time to time, so a later download
+may change the figures slightly.
 
-### Dashboard web
+### Web dashboard
 
-La web no se conecta a Neon: lee archivos JSON con los resultados ya calculados, así que no necesita credenciales.
+The page does not connect to Neon: it reads JSON files with already-computed results, so it needs no credentials.
 
 ```bash
-.venv/bin/python -m src.exportar_web   # Neon + resultados/ → web/data/*.json
-cd web && python3 -m http.server 8000  # verla en local: http://localhost:8000
+.venv/bin/python -m src.export_web      # Neon + results/ → web/data/*.json
+cd web && python3 -m http.server 8000   # view it locally: http://localhost:8000
 ```
 
-Vercel publica la carpeta `web/` (Root Directory `web`, preset *Other*, sin build) en cada push a `main`.
+Vercel publishes the `web/` folder (Root Directory `web`, preset *Other*, no build) on every push to `main`.

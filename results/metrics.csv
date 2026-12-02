@@ -1,0 +1,49 @@
+stage,approach,model,split,MAE,RMSE,R2,n
+selection,baseline,B0 train mean,train,430.8641,570.0484,0.0000,2555
+selection,baseline,B0 train mean,val,599.3566,786.4972,-0.2659,365
+selection,baseline,B1 weekday × month,train,225.7537,314.6408,0.6953,2555
+selection,baseline,B1 weekday × month,val,411.6643,530.1426,0.4248,365
+selection,baseline,B2 naive (7 days ago),train,253.7163,364.6125,0.5909,2546
+selection,baseline,B2 naive (7 days ago),val,320.8956,467.1938,0.5533,365
+selection,explain,E1 T only (linear),train,396.2341,500.6782,0.2286,2555
+selection,explain,E1 T only (linear),val,539.9610,654.5528,0.1232,365
+selection,explain,E2 T + T² only,train,368.5867,449.5725,0.3780,2555
+selection,explain,E2 T + T² only,val,512.3294,585.0988,0.2994,365
+selection,explain,E3 degree-days only (+ heat × time),train,364.8056,441.1060,0.4012,2555
+selection,explain,E3 degree-days only (+ heat × time),val,442.9713,486.6230,0.5154,365
+selection,explain,E4 calendar only,train,179.8282,252.7200,0.8035,2555
+selection,explain,E4 calendar only,val,255.8186,363.9385,0.7289,365
+selection,explain,E5 calendar + degree-days,train,150.0042,201.3837,0.8752,2555
+selection,explain,E5 calendar + degree-days,val,192.5728,249.6528,0.8724,365
+selection,explain,E6 selected,train,112.4808,158.3255,0.9229,2555
+selection,explain,E6 selected,val,147.3001,192.2864,0.9243,365
+selection,forecast,P1 lags + calendar,train,109.8902,158.0070,0.9232,2544
+selection,forecast,P1 lags + calendar,val,152.1634,215.5966,0.9049,365
+selection,forecast,P2 + yesterday's temperature,train,109.5111,157.7677,0.9235,2544
+selection,forecast,P2 + yesterday's temperature,val,151.8059,215.3553,0.9051,365
+selection,forecast,P3 + same-day temperature (perfect),train,93.2336,131.4064,0.9469,2544
+selection,forecast,P3 + same-day temperature (perfect),val,145.2370,190.3786,0.9258,365
+final,baseline,B0 train mean,fit,477.2624,626.7623,0.0000,3221
+final,baseline,B0 train mean,test,784.0589,1005.7851,-0.6666,669
+final,baseline,B1 weekday × month,fit,279.4323,382.4441,0.6277,3221
+final,baseline,B1 weekday × month,test,674.9531,795.4339,-0.0424,669
+final,baseline,B2 naive (7 days ago),fit,273.8758,394.8448,0.6032,3212
+final,baseline,B2 naive (7 days ago),test,358.2249,490.1035,0.6043,669
+final,explain,E1 T only (linear),fit,428.7193,543.7064,0.2475,3221
+final,explain,E1 T only (linear),test,761.5252,921.3107,-0.3984,669
+final,explain,E2 T + T² only,fit,391.9259,488.4827,0.3926,3221
+final,explain,E2 T + T² only,test,719.8406,833.6786,-0.1450,669
+final,explain,E3 degree-days only (+ heat × time),fit,374.8041,459.6672,0.4621,3221
+final,explain,E3 degree-days only (+ heat × time),test,601.4662,677.7230,0.2433,669
+final,explain,E4 calendar only,fit,206.8264,284.5527,0.7939,3221
+final,explain,E4 calendar only,test,303.3172,455.5808,0.6581,669
+final,explain,E5 calendar + degree-days,fit,162.7845,216.6452,0.8805,3221
+final,explain,E5 calendar + degree-days,test,285.6958,381.2879,0.7605,669
+final,explain,E6 selected,fit,126.2925,173.9361,0.9230,3221
+final,explain,E6 selected,test,241.7386,303.1051,0.8486,669
+final,forecast,P1 lags + calendar,fit,121.4070,176.8480,0.9204,3210
+final,forecast,P1 lags + calendar,test,177.8019,238.2793,0.9065,669
+final,forecast,P2 + yesterday's temperature,fit,121.0016,176.4261,0.9208,3210
+final,forecast,P2 + yesterday's temperature,test,176.2483,236.3707,0.9080,669
+final,forecast,P3 + same-day temperature (perfect),fit,105.3385,151.1914,0.9419,3210
+final,forecast,P3 + same-day temperature (perfect),test,184.0061,234.1898,0.9096,669

@@ -1,102 +1,102 @@
--- Vistas de nivel diario. Se recrean en cada ejecución.
-DROP VIEW IF EXISTS v_dataset_diario;
-DROP VIEW IF EXISTS v_clima_diario_rs;
-DROP VIEW IF EXISTS v_carga_diaria;
+-- Daily-level views. Recreated on every run.
+DROP VIEW IF EXISTS v_daily_dataset;
+DROP VIEW IF EXISTS v_weather_daily_rs;
+DROP VIEW IF EXISTS v_load_daily;
 
--- Carga diaria: media de los intervalos de 30 min (MW medios = MWmed).
--- Objetivo: val_cargaglobalcons = carga global CONSISTIDA por el ONS
--- (= val_cargaglobal + val_consistencia). Incluye la MMGD desde 2019-02-17
--- y corrige picos de medición de la carga bruta.
--- n_esperados sale de la duración real del día local: 46 (inicio del
--- horario de verano), 48 normal o 50 (fin del horario de verano).
--- Picos de medición: intervalos > 2x o < 0,4x la mediana de su día.
--- (En 2016–2026, casi todos los intervalos están entre 0,5x y 1,6x;
---  ver notebook 01, sección 7.4. No usar el signo de porcentaje aquí:
---  el driver lo interpreta como parámetro.)
-CREATE VIEW v_carga_diaria AS
+-- Daily load: mean of the 30-min intervals (average MW).
+-- Target: val_cargaglobalcons = global load CORRECTED (consistida) by the ONS
+-- (= val_cargaglobal + val_consistencia). It includes MMGD since 2019-02-17
+-- and corrects metering spikes in the raw load.
+-- n_expected comes from the real length of the local day: 46 (start of
+-- daylight saving time), 48 normally, or 50 (end of daylight saving time).
+-- Metering spikes: intervals above 2x or below 0.4x their day's median.
+-- (In 2016–2026 almost every interval lies between 0.5x and 1.6x;
+--  see notebook 01, section 7.4. Do not use the percent sign here:
+--  the driver reads it as a parameter.)
+CREATE VIEW v_load_daily AS
 WITH med AS (
     SELECT area, dat_referencia,
-           percentile_cont(0.5) WITHIN GROUP (ORDER BY val_cargaglobalcons) AS mediana_dia
-    FROM carga_semihoraria
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY val_cargaglobalcons) AS day_median
+    FROM ons_load_halfhourly
     GROUP BY area, dat_referencia
 ), agg AS (
     SELECT
         s.area,
-        s.dat_referencia AS fecha,
-        COUNT(*) FILTER (WHERE val_cargaglobalcons > 2.0 * mediana_dia
-                            OR val_cargaglobalcons < 0.4 * mediana_dia)              AS n_picos,
-        COUNT(*)                                                                     AS n_intervalos,
-        COUNT(*) FILTER (WHERE val_cargaglobalcons IS NULL OR val_cargaglobalcons <= 0) AS n_invalidos,
-        AVG(val_cargaglobalcons)                 FILTER (WHERE val_cargaglobalcons > 0) AS carga_mwmed,
-        AVG(val_cargaglobal)                     FILTER (WHERE val_cargaglobalcons > 0) AS carga_bruta_mwmed,
-        AVG(val_cargaglobalcons - val_cargammgd) FILTER (WHERE val_cargaglobalcons > 0) AS carga_sin_mmgd_mwmed,
-        AVG(val_cargammgd)                       FILTER (WHERE val_cargaglobalcons > 0) AS mmgd_mwmed,
-        COUNT(*) FILTER (WHERE val_consistencia <> 0)                                AS n_ajustados_ons,
-        MIN(val_cargaglobalcons)                                                     AS carga_min_mw,
-        MAX(val_cargaglobalcons)                                                     AS carga_max_mw,
-        MAX(din_atualizacao)                                                         AS ultima_revision_ons
-    FROM carga_semihoraria s
+        s.dat_referencia AS date,
+        COUNT(*) FILTER (WHERE val_cargaglobalcons > 2.0 * day_median
+                            OR val_cargaglobalcons < 0.4 * day_median)               AS n_spikes,
+        COUNT(*)                                                                     AS n_intervals,
+        COUNT(*) FILTER (WHERE val_cargaglobalcons IS NULL OR val_cargaglobalcons <= 0) AS n_invalid,
+        AVG(val_cargaglobalcons)                 FILTER (WHERE val_cargaglobalcons > 0) AS load_mw,
+        AVG(val_cargaglobal)                     FILTER (WHERE val_cargaglobalcons > 0) AS load_raw_mw,
+        AVG(val_cargaglobalcons - val_cargammgd) FILTER (WHERE val_cargaglobalcons > 0) AS load_excl_mmgd_mw,
+        AVG(val_cargammgd)                       FILTER (WHERE val_cargaglobalcons > 0) AS mmgd_mw,
+        COUNT(*) FILTER (WHERE val_consistencia <> 0)                                AS n_ons_adjusted,
+        MIN(val_cargaglobalcons)                                                     AS load_min_mw,
+        MAX(val_cargaglobalcons)                                                     AS load_max_mw,
+        MAX(din_atualizacao)                                                         AS ons_last_revision
+    FROM ons_load_halfhourly s
     JOIN med USING (area, dat_referencia)
     GROUP BY s.area, s.dat_referencia
-), esp AS (
+), exp AS (
     SELECT agg.*,
-           (EXTRACT(EPOCH FROM ((fecha + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
-                             - (fecha::timestamp       AT TIME ZONE 'America/Sao_Paulo')) / 1800)::int
-               AS n_esperados
+           (EXTRACT(EPOCH FROM ((date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+                             - (date::timestamp       AT TIME ZONE 'America/Sao_Paulo')) / 1800)::int
+               AS n_expected
     FROM agg
 )
-SELECT esp.*,
-       -- Día válido para el análisis: todos los intervalos, ninguno nulo/0 y sin picos de medición.
-       (n_intervalos = n_esperados AND n_invalidos = 0 AND n_picos = 0) AS dia_completo
-FROM esp;
+SELECT exp.*,
+       -- Day valid for analysis: every interval present, none null/0 and no metering spikes.
+       (n_intervals = n_expected AND n_invalid = 0 AND n_spikes = 0) AS complete_day
+FROM exp;
 
--- Temperatura diaria de RS: Porto Alegre sola y media ponderada por población.
-CREATE VIEW v_clima_diario_rs AS
+-- Daily RS temperature: Porto Alegre alone and the population-weighted mean.
+CREATE VIEW v_weather_daily_rs AS
 SELECT
-    c.fecha,
-    MAX(c.temp_media) FILTER (WHERE c.ciudad = 'Porto Alegre')       AS temp_media_poa,
-    MAX(c.temp_max)   FILTER (WHERE c.ciudad = 'Porto Alegre')       AS temp_max_poa,
-    MAX(c.temp_min)   FILTER (WHERE c.ciudad = 'Porto Alegre')       AS temp_min_poa,
-    SUM(c.temp_media * k.poblacion_2022) / SUM(k.poblacion_2022)     AS temp_media_pond,
-    SUM(c.temp_max   * k.poblacion_2022) / SUM(k.poblacion_2022)     AS temp_max_pond,
-    SUM(c.temp_min   * k.poblacion_2022) / SUM(k.poblacion_2022)     AS temp_min_pond,
-    COUNT(c.temp_media)                                              AS n_ciudades
-FROM clima_diario c
-JOIN ciudades k USING (ciudad)
-GROUP BY c.fecha;
+    w.date,
+    MAX(w.temp_mean) FILTER (WHERE w.city = 'Porto Alegre')         AS temp_mean_poa,
+    MAX(w.temp_max)  FILTER (WHERE w.city = 'Porto Alegre')         AS temp_max_poa,
+    MAX(w.temp_min)  FILTER (WHERE w.city = 'Porto Alegre')         AS temp_min_poa,
+    SUM(w.temp_mean * c.population_2022) / SUM(c.population_2022)   AS temp_mean_wtd,
+    SUM(w.temp_max  * c.population_2022) / SUM(c.population_2022)   AS temp_max_wtd,
+    SUM(w.temp_min  * c.population_2022) / SUM(c.population_2022)   AS temp_min_wtd,
+    COUNT(w.temp_mean)                                              AS n_cities
+FROM weather_daily w
+JOIN cities c USING (city)
+GROUP BY w.date;
 
--- Dataset diario para el análisis: carga + clima + calendario.
--- Las banderas de modelado (COVID, inundaciones, división train/val/test)
--- se añaden en Python para que estén versionadas junto al análisis.
-CREATE VIEW v_dataset_diario AS
+-- Daily dataset for the analysis: load + weather + calendar.
+-- Modelling flags (COVID, floods, train/val/test split) are added in
+-- Python so they are versioned together with the analysis.
+CREATE VIEW v_daily_dataset AS
 SELECT
-    d.fecha,
-    d.carga_mwmed,
-    d.carga_bruta_mwmed,
-    d.carga_sin_mmgd_mwmed,
-    d.mmgd_mwmed,
-    d.dia_completo,
-    d.n_picos,
-    d.n_intervalos,
-    d.n_esperados,
-    cl.temp_media_poa, cl.temp_max_poa, cl.temp_min_poa,
-    cl.temp_media_pond, cl.temp_max_pond, cl.temp_min_pond,
-    cl.n_ciudades,
-    EXTRACT(ISODOW FROM d.fecha)::int AS dia_semana,   -- 1 = lunes ... 7 = domingo
-    EXTRACT(MONTH  FROM d.fecha)::int AS mes,
-    EXTRACT(YEAR   FROM d.fecha)::int AS anio,
-    COALESCE(f.es_feriado, false)     AS es_feriado,      -- nacional o estadual
-    COALESCE(f.es_facultativo, false) AS es_facultativo,
-    f.nombres                         AS nombre_feriado,
-    (d.fecha >= DATE '2019-02-17')    AS con_mmgd          -- cambio de medición del ONS
-FROM v_carga_diaria d
-LEFT JOIN v_clima_diario_rs cl USING (fecha)
+    d.date,
+    d.load_mw,
+    d.load_raw_mw,
+    d.load_excl_mmgd_mw,
+    d.mmgd_mw,
+    d.complete_day,
+    d.n_spikes,
+    d.n_intervals,
+    d.n_expected,
+    w.temp_mean_poa, w.temp_max_poa, w.temp_min_poa,
+    w.temp_mean_wtd, w.temp_max_wtd, w.temp_min_wtd,
+    w.n_cities,
+    EXTRACT(ISODOW FROM d.date)::int AS weekday,         -- 1 = Monday ... 7 = Sunday
+    EXTRACT(MONTH  FROM d.date)::int AS month,
+    EXTRACT(YEAR   FROM d.date)::int AS year,
+    COALESCE(h.is_holiday, false)          AS is_holiday,          -- national or state
+    COALESCE(h.is_optional_holiday, false) AS is_optional_holiday,
+    h.names                                AS holiday_name,
+    (d.date >= DATE '2019-02-17')          AS includes_mmgd        -- ONS metering change
+FROM v_load_daily d
+LEFT JOIN v_weather_daily_rs w USING (date)
 LEFT JOIN (
-    SELECT fecha,
-           bool_or(tipo IN ('nacional', 'estadual')) AS es_feriado,
-           bool_or(tipo = 'facultativo') AND NOT bool_or(tipo IN ('nacional', 'estadual')) AS es_facultativo,
-           string_agg(nombre, ' / ' ORDER BY nombre)  AS nombres
-    FROM feriados
-    GROUP BY fecha
-) f USING (fecha)
+    SELECT date,
+           bool_or(type IN ('national', 'state')) AS is_holiday,
+           bool_or(type = 'optional') AND NOT bool_or(type IN ('national', 'state')) AS is_optional_holiday,
+           string_agg(name, ' / ' ORDER BY name)  AS names
+    FROM holidays
+    GROUP BY date
+) h USING (date)
 WHERE d.area = 'RS';
